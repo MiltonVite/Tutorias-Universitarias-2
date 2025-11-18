@@ -60,3 +60,7 @@ CREATE TRIGGER set_timestamp
 BEFORE UPDATE ON tutorias
 FOR EACH ROW
 EXECUTE PROCEDURE trigger_set_timestamp();
+
+ALTER TABLE bloqueos 
+ADD CONSTRAINT unique_bloqueo_tutor_fecha 
+UNIQUE (idTutor, fechaInicio);

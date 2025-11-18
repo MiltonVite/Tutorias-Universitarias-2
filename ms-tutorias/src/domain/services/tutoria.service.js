@@ -45,7 +45,7 @@ const solicitarTutoria = async (datosSolicitud, correlationId) => {
         // --- 4. Comandos de la Saga ---
         track(correlationId, 'Bloqueando horario en agenda...');
         const payloadAgenda = { fechaInicio: fechaSolicitada, duracionMinutos, idEstudiante };
-        await agendaClient.bloquearAgenda(idTutor, payloadAgenda, correlationId);
+        const idBloqueo = await agendaClient.bloquearAgenda(idTutor, payloadAgenda, correlationId);
         track(correlationId, 'Bloqueo de agenda exitoso.');
 
         track(correlationId, 'Publicando evento de notificación en RabbitMQ...');
@@ -72,6 +72,8 @@ const solicitarTutoria = async (datosSolicitud, correlationId) => {
 
         if (nuevaTutoria && nuevaTutoria.idtutoria) {
             track(correlationId, 'Iniciando compensación: Marcando tutoría como FALLIDA.', 'ERROR');
+            await agendaClient.cancelarBloqueo(idBloqueo, correlationId);
+            track(correlationId, 'COMPENSASION: Desbloqueando agenda...', 'ERROR');
             const compensacionPayload = { idTutoria: nuevaTutoria.idtutoria, estado: 'FALLIDA', error: error.message };
             try {
                 await tutoriaRepository.save(compensacionPayload);
@@ -84,5 +86,8 @@ const solicitarTutoria = async (datosSolicitud, correlationId) => {
         throw { statusCode: error.statusCode || 500, message: `No se pudo completar la solicitud: ${error.message}` };
     }
 };
+
+
+
 
 module.exports = { solicitarTutoria };

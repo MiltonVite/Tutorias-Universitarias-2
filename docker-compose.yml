@@ -61,6 +61,16 @@ services:
     volumes:
       - rabbitmq_data:/var/lib/rabbitmq/
 
+  # --- Herramienta de Chaos Engineering ---
+  toxiproxy:
+    image: ghcr.io/shopify/toxiproxy:2.5.0
+    container_name: toxiproxy
+    ports:
+    - "8474:8474" # Puerto de la API de Admin (para configurar)
+    - "8001:8001" # Puerto del proxy (para el tráfico de msusuarios)
+    depends_on: 
+      - ms-usuarios # Asegura que el destino real exista
+
   # --- Servicio de Notificaciones ---
   ms-notificaciones:
     build: ./ms-notificaciones

@@ -4,7 +4,7 @@ const config = require('./config');
 const notificacionesRouter = require('./api/routes/notificaciones.routes');
 const errorHandler = require('./api/middlewares/errorHandler'); // Reutilizamos el mismo middleware
 const correlationIdMiddleware = require('./api/middlewares/correlationId.middleware.js');
-const amqp = require('amqplib'); 
+const amqp = require('amqplib');
 const notificacionService = require('./domain/services/notificacion.service'); //  Importar el servicio de notificaciones
 const messageProducer = require('./infrastructure/messaging/message.producer'); // <-- IMPORTAR PRODUCTOR
 
@@ -27,44 +27,61 @@ const startConsumer = async () => {
         connection = await amqp.connect(config.rabbitmqUrl);
         const channel = await connection.createChannel();
 
+        const notificaciones_dlx = 'notificaciones_dlx';
+        const cola_notificaciones_dlq = 'notificaciones_dlq';
         const queueName = 'notificaciones_email_queue';
-        await channel.assertQueue(queueName, { durable: true });
+
+        // Declarar exchange dead-letter y la DLQ
+        await channel.assertExchange(notificaciones_dlx, 'direct', { durable: true });
+        await channel.assertQueue(cola_notificaciones_dlq, { durable: true });
+        // Hacemos bind usando la misma routing key que usaremos en la cola principal
+        await channel.bindQueue(cola_notificaciones_dlq, notificaciones_dlx, queueName);
+
+        // Declarar la cola principal con los argumentos DLX correctos
+        await channel.assertQueue(queueName, {
+            durable: true,
+            arguments: {
+                'x-dead-letter-exchange': notificaciones_dlx,
+                'x-dead-letter-routing-key': queueName
+            }
+        });
 
         // prefetch(1) asegura que el worker solo tome 1 mensaje a la vez.
-        // No tomará el siguiente hasta que haga 'ack' (acuse) del actual.
-        channel.prefetch(1); 
+        channel.prefetch(1);
 
         console.log(`[MS_Notificaciones] Esperando mensajes en la cola: ${queueName}`);
 
         channel.consume(queueName, async (msg) => {
-            if (msg !== null) {
-                let payload;
-                try {
-                    // 1. Parsear el mensaje
-                    payload = JSON.parse(msg.content.toString());
-                    console.log(`[MS_Notificaciones] Mensaje recibido de RabbitMQ:`, JSON.stringify(payload));
+            if (msg === null) return;
 
-                    // 2. Procesar el mensaje usando nuestro servicio
-                    await notificacionService.enviarEmailNotificacion(payload);
+            let payload;
+            try {
+                // 1. Parsear el mensaje
+                payload = JSON.parse(msg.content.toString());
+                console.log(`[MS_Notificaciones] Mensaje recibido de RabbitMQ:`, JSON.stringify(payload));
 
-                    // 3. Confirmar (ack) que el mensaje fue procesado exitosamente
-                    channel.ack(msg);
-                    console.log(`[MS_Notificaciones] Mensaje procesado y confirmado (ack).`);
+                // 2. Procesar el mensaje usando nuestro servicio
+                await notificacionService.enviarEmailNotificacion(payload);
 
-                } catch (error) {
-                    console.error(`[MS_Notificaciones] Error al procesar mensaje: ${error.message}`, payload);
-                    // 4. Rechazar (nack) el mensaje. false = no volver a encolar (o true si quieres reintentar)
-                    // Podríamos moverlo a una cola de "dead-letter" (DLQ) en un futuro.
-                    channel.nack(msg, false, false);
-                    console.log(`[MS_Notificaciones] Mensaje rechazado (nack).`);
-                }
+                // 3. Confirmar (ack) que el mensaje fue procesado exitosamente
+                channel.ack(msg);
+                console.log(`[MS_Notificaciones] Mensaje procesado y confirmado (ack).`);
+
+            } catch (error) {
+                // Mensaje malformado o error procesando -> enviarlo a DLQ (nack sin requeue)
+                console.error(`[MS_Notificaciones] Error al procesar mensaje: ${error.message}`, error);
+                channel.nack(msg, false, false); // requeue = false -> irá al DLX configurado
+                console.log(`[MS_Notificaciones] Mensaje rechazado (nack) y enviado a DLQ (si DLX configurado).`);
             }
         }, {
-            noAck: false // Importante: Requerimos confirmación manual (ack/nack)
+            noAck: false // Requerimos confirmación manual (ack/nack)
         });
 
     } catch (error) {
         console.error('[MS_Notificaciones] Error al conectar/consumir de RabbitMQ:', error.message);
+        if (connection) {
+            try { await connection.close(); } catch (e) { /* ignore */ }
+        }
         setTimeout(startConsumer, 5000); // Reintentar conexión en 5 segundos
     }
 };

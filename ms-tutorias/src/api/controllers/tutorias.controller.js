@@ -34,4 +34,7 @@ const postSolicitud = async (req, res, next) => {
     }
 };
 
+
+
+
 module.exports = { postSolicitud };

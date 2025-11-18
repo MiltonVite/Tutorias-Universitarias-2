@@ -9,4 +9,5 @@ const verifyTokenMiddleware = require('../middlewares/jwt.middleware.js'); // <-
 // Se ejecutará DESPUÉS de recibir la petición y ANTES de que llegue al controlador.
 router.post('/', verifyTokenMiddleware, tutoriasController.postSolicitud);
 
+
 module.exports = router;

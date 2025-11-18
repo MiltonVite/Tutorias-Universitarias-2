@@ -32,4 +32,14 @@ const getUsuario = async (tipo, id, correlationId) => {
         throw error;
     }
 }
-module.exports = { verificarDisponibilidad, bloquearAgenda, getUsuario };
+
+
+//CANCELA EL BLOQUEO EN LA AGENDA
+const cancelarBloqueo = async (idBloqueo, correlationId) => {
+    const url = `${agendaServiceUrl}/agenda/bloqueos/${idBloqueo}`;
+    await axios.delete(url, {
+        headers: { 'X-Correlation-ID': correlationId }
+    });
+}
+
+module.exports = { verificarDisponibilidad, bloquearAgenda, getUsuario, cancelarBloqueo };

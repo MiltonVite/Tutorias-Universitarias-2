@@ -38,7 +38,23 @@ const postBloqueo = async (req, res, next) => {
     }
 };
 
+const deleteBloqueo = async (req, res, next) => {
+    const cid = req.correlationId; // <-- Obtener Correlation ID
+    try {
+        track(cid, `Intentando eliminar bloqueo de agenda: ${req.params.id_bloqueo}`);
+        const { id_bloqueo } = req.params;
+
+        await agendaService.eliminarBloqueo(id_bloqueo);
+        track(cid, `Bloqueo de agenda eliminado exitosamente. Bloqueo ID: ${id_bloqueo}`);
+        res.status(204).send();
+    } catch (error) {
+        track(cid, `Error en deleteBloqueo: ${error.message}`, 'ERROR');
+        next(error);
+    }
+};
+
 module.exports = {
     getDisponibilidad,
-    postBloqueo
+    postBloqueo,
+    deleteBloqueo
 };
